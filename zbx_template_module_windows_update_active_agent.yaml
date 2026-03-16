@@ -1,7 +1,6 @@
 zabbix_export:
-  version: '6.0'
-  date: '2023-09-14T16:15:12Z'
-  groups:
+  version: '7.4'
+  template_groups:
     - uuid: 0c9841271ce24c7882314d02deb588c2
       name: 'Templates/Futur-Tech/Modules Windows'
   templates:
@@ -15,22 +14,27 @@ zabbix_export:
         - uuid: 72641f5b8ee34fd183c24ae6d8fde3bf
           name: 'Windows Updates: install'
           type: ZABBIX_ACTIVE
-          key: 'system.run[powershell.exe -NoProfile -ExecutionPolicy Bypass -command Get-Date -Date ((New-Object -com "Microsoft.Update.AutoUpdate").Results.LastInstallationSuccessDate) -UFormat %s]'
+          key: 'system.run[powershell.exe -NoProfile -ExecutionPolicy Bypass -command "get-date ((Get-Hotfix | Sort-Object -Property InstalledOn -Descending | Select-Object -First 1).InstalledOn) -Uformat %s"]'
           delay: 2h
+          history: 90d
           units: unixtime
           description: 'Date when Windows Updates were last installed'
           tags:
             - tag: component
               value: updates
           triggers:
+            - uuid: eed6213a077f49cab9f937e5752f58c8
+              expression: '(now()-(last(/Futur-Tech Module Windows updates/system.run[powershell.exe -NoProfile -ExecutionPolicy Bypass -command "get-date ((Get-Hotfix | Sort-Object -Property InstalledOn -Descending | Select-Object -First 1).InstalledOn) -Uformat %s"])))/86400>{$WIN_UPDATES.TRIGGERS.DAYSSINCE}'
+              name: 'More than {$WIN_UPDATES.TRIGGERS.DAYSSINCE} days since Windows Updates were installed'
+              priority: INFO
             - uuid: 048d66c3f8ed49bcabf069a26d5f3dd7
-              expression: 'now() - last(/Futur-Tech Module Windows updates/system.run[powershell.exe -NoProfile -ExecutionPolicy Bypass -command Get-Date -Date ((New-Object -com "Microsoft.Update.AutoUpdate").Results.LastInstallationSuccessDate) -UFormat %s]) < {$WIN_UPDATES.TRIGGERS.TIMEOUT} and {$WIN_UPDATES.TRIGGERS.INFO} <> 0'
+              expression: 'now() - last(/Futur-Tech Module Windows updates/system.run[powershell.exe -NoProfile -ExecutionPolicy Bypass -command "get-date ((Get-Hotfix | Sort-Object -Property InstalledOn -Descending | Select-Object -First 1).InstalledOn) -Uformat %s"]) < {$WIN_UPDATES.TRIGGERS.TIMEOUT} and {$WIN_UPDATES.TRIGGERS.INFO} <> 0'
               name: 'New Windows Updates installed in the last {$WIN_UPDATES.TRIGGERS.TIMEOUT}'
               opdata: 'Last install date: {ITEM.LASTVALUE}'
               priority: INFO
               dependencies:
                 - name: 'Host has been rebooted to install Windows Updates in the last {$WIN_UPDATES.TRIGGERS.TIMEOUT}'
-                  expression: 'find(/Futur-Tech Module Windows updates/system.run[powershell.exe -NoProfile -ExecutionPolicy Bypass -command Test-Path HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\''Auto Update''\RebootRequired],{$WIN_UPDATES.TRIGGERS.TIMEOUT},"regexp","True")=1 and last(/Futur-Tech Module Windows updates/system.run[powershell.exe -NoProfile -ExecutionPolicy Bypass -command Test-Path HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\''Auto Update''\RebootRequired])="False" and last(/Futur-Tech Module Windows updates/system.run[powershell.exe -NoProfile -ExecutionPolicy Bypass -command Get-Date -Date ((New-Object -com "Microsoft.Update.AutoUpdate").Results.LastInstallationSuccessDate) -UFormat %s])<>0'
+                  expression: 'find(/Futur-Tech Module Windows updates/system.run[powershell.exe -NoProfile -ExecutionPolicy Bypass -command Test-Path HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\''Auto Update''\RebootRequired],{$WIN_UPDATES.TRIGGERS.TIMEOUT},"regexp","True")=1 and last(/Futur-Tech Module Windows updates/system.run[powershell.exe -NoProfile -ExecutionPolicy Bypass -command Test-Path HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\''Auto Update''\RebootRequired])="False" and last(/Futur-Tech Module Windows updates/system.run[powershell.exe -NoProfile -ExecutionPolicy Bypass -command "get-date ((Get-Hotfix | Sort-Object -Property InstalledOn -Descending | Select-Object -First 1).InstalledOn) -Uformat %s"])<>0'
                 - name: 'Reboot required by Windows Updates'
                   expression: 'last(/Futur-Tech Module Windows updates/system.run[powershell.exe -NoProfile -ExecutionPolicy Bypass -command Test-Path HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\''Auto Update''\RebootRequired])="True"'
         - uuid: b4c7a3a562e649d68a96ee2727ffeb45
@@ -38,6 +42,7 @@ zabbix_export:
           type: ZABBIX_ACTIVE
           key: 'system.run[powershell.exe -NoProfile -ExecutionPolicy Bypass -command Get-Date -Date ((New-Object -com "Microsoft.Update.AutoUpdate").Results.LastSearchSuccessDate) -UFormat %s]'
           delay: 2h
+          history: 90d
           units: unixtime
           description: 'Date when Windows Updates were last searched'
           tags:
@@ -48,7 +53,7 @@ zabbix_export:
           type: ZABBIX_ACTIVE
           key: 'system.run[powershell.exe -NoProfile -ExecutionPolicy Bypass -command Test-Path HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\''Auto Update''\RebootRequired]'
           delay: 1h
-          trends: '0'
+          history: 90d
           value_type: TEXT
           description: 'Check if reboot is required for installing update(s)'
           tags:
@@ -62,6 +67,9 @@ zabbix_export:
       tags:
         - tag: Futur-Tech
       macros:
+        - macro: '{$WIN_UPDATES.TRIGGERS.DAYSSINCE}'
+          value: '40'
+          description: 'How many days since Windows Updates were installed.'
         - macro: '{$WIN_UPDATES.TRIGGERS.INFO}'
           value: '1'
           description: 'Do you want to show info triggers concerning Windows Update.'
@@ -70,7 +78,7 @@ zabbix_export:
           description: 'What is the timeout for trigger concerning Windows Update.'
   triggers:
     - uuid: 2b4b0ea473224cdc9c80276c91f78b3b
-      expression: 'find(/Futur-Tech Module Windows updates/system.run[powershell.exe -NoProfile -ExecutionPolicy Bypass -command Test-Path HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\''Auto Update''\RebootRequired],{$WIN_UPDATES.TRIGGERS.TIMEOUT},"regexp","True")=1 and last(/Futur-Tech Module Windows updates/system.run[powershell.exe -NoProfile -ExecutionPolicy Bypass -command Test-Path HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\''Auto Update''\RebootRequired])="False" and last(/Futur-Tech Module Windows updates/system.run[powershell.exe -NoProfile -ExecutionPolicy Bypass -command Get-Date -Date ((New-Object -com "Microsoft.Update.AutoUpdate").Results.LastInstallationSuccessDate) -UFormat %s])<>0'
+      expression: 'find(/Futur-Tech Module Windows updates/system.run[powershell.exe -NoProfile -ExecutionPolicy Bypass -command Test-Path HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\''Auto Update''\RebootRequired],{$WIN_UPDATES.TRIGGERS.TIMEOUT},"regexp","True")=1 and last(/Futur-Tech Module Windows updates/system.run[powershell.exe -NoProfile -ExecutionPolicy Bypass -command Test-Path HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\''Auto Update''\RebootRequired])="False" and last(/Futur-Tech Module Windows updates/system.run[powershell.exe -NoProfile -ExecutionPolicy Bypass -command "get-date ((Get-Hotfix | Sort-Object -Property InstalledOn -Descending | Select-Object -First 1).InstalledOn) -Uformat %s"])<>0'
       name: 'Host has been rebooted to install Windows Updates in the last {$WIN_UPDATES.TRIGGERS.TIMEOUT}'
       opdata: 'Last install date: {ITEM.LASTVALUE3}'
       priority: WARNING
